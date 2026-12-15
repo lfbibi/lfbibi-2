@@ -52,6 +52,8 @@ edgetunnel 跑在 Cloudflare Workers 上，没有 UDP/TUN，链式代理只认
 
 任意能跑 Docker 容器、给 HTTPS 入口的平台都可以（例如 Hostly）：
 新建服务 → 镜像填上面地址 → 容器端口与 `PORT` 对齐 → 按上表填环境变量 → 部署。
+也支持把同样的 `KEY=VALUE` 写成 `.env` 文件挂载到容器 `/app/.env`
+（例如 Hostly 的 Files 上传），真实环境变量优先于文件值。
 根路径返回 `hello` 即起来了。
 
 本地 / VPS：复制 `.env.example` 为 `.env` 填好，`docker compose up -d`。
