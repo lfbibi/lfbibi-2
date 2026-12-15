@@ -4,9 +4,9 @@ ARG SING_BOX_VERSION=1.14.9
 ARG TARGETARCH=amd64
 
 RUN apk add --no-cache ca-certificates caddy python3 curl tar \
- && curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/sing-box-${SING_BOX_VERSION}-linux-${TARGETARCH}.tar.gz" \
+ && curl -fsSL "https://github.com/SagerNet/sing-box/releases/download/v${SING_BOX_VERSION}/sing-box-${SING_BOX_VERSION}-linux-${TARGETARCH}-musl.tar.gz" \
       | tar -xz -C /tmp \
- && mv "/tmp/sing-box-${SING_BOX_VERSION}-linux-${TARGETARCH}/sing-box" /usr/local/bin/sing-box \
+ && mv "/tmp/sing-box-${SING_BOX_VERSION}-linux-${TARGETARCH}-musl/sing-box" /usr/local/bin/sing-box \
  && chmod +x /usr/local/bin/sing-box \
  && rm -rf /tmp/sing-box-* \
  && sing-box version
