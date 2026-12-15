@@ -1,0 +1,8 @@
+# Local / VPS run. Fill .env from .env.example first; never commit .env.
+services:
+  route64-node:
+    image: ghcr.io/lfbibi/lfbibi-2:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8080"
