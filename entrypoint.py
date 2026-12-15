@@ -31,11 +31,31 @@ REQUIRED = [
     "NODE_UUID",            # VLESS uuid for this node (secret)
 ]
 
+def load_dotenv():
+    """Load KEY=VALUE pairs from a mounted config file (default /app/.env).
+
+    Lets platforms that support file mounts (e.g. Hostly Files) supply
+    secrets as an uploaded file instead of typed environment variables.
+    Real environment variables win over file values.
+    """
+    path = os.environ.get("CONFIG_FILE", "/app/.env")
+    try:
+        lines = open(path).read().splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
 def env(name, default=None):
     v = os.environ.get(name, default)
     return v.strip() if isinstance(v, str) else v
 
 def main():
+    load_dotenv()
     missing = [k for k in REQUIRED if not env(k)]
     if missing:
         print(f"missing required env: {', '.join(missing)}", file=sys.stderr)
