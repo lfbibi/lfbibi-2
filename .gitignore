@@ -1,0 +1,5 @@
+.env
+private/
+*.conf
+node-*.txt
+__pycache__/
