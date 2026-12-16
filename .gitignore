@@ -3,3 +3,5 @@ private/
 *.conf
 node-*.txt
 __pycache__/
+STATE.md
+node_modules/
