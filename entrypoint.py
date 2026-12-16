@@ -54,8 +54,61 @@ def env(name, default=None):
     v = os.environ.get(name, default)
     return v.strip() if isinstance(v, str) else v
 
+def udp_test_server(port):
+    """UDP_TEST=1: probe outbound UDP (DNS query) before deploying secrets.
+
+    Some free platforms block outbound UDP, which would break the
+    WireGuard client. Deploy with only UDP_TEST=1, open /udp-test, and
+    check the result before filling in any tunnel secrets.
+    """
+    import socket
+    import struct
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    def probe():
+        # Minimal DNS A query for example.com to 8.8.8.8:53 over UDP.
+        tid = 0x1234
+        q = struct.pack(">HHHHHH", tid, 0x0100, 1, 0, 0, 0)
+        for label in b"example.com".split(b"."):
+            q += bytes([len(label)]) + label
+        q += b"\x00" + struct.pack(">HH", 1, 1)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(5)
+        try:
+            sock.sendto(q, ("8.8.8.8", 53))
+            data, addr = sock.recvfrom(512)
+            ok = len(data) >= 2 and struct.unpack(">H", data[:2])[0] == tid
+            return {"udp_outbound": bool(ok), "reply_from": addr[0],
+                    "bytes": len(data)}
+        except Exception as e:
+            return {"udp_outbound": False, "error": type(e).__name__}
+        finally:
+            sock.close()
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.startswith("/udp-test"):
+                body = json.dumps(probe()).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+            else:
+                body = b"hello"
+                self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, *a):
+            pass
+
+    print(f"route64-node: UDP test mode on port {port}", flush=True)
+    HTTPServer(("0.0.0.0", port), H).serve_forever()
+
+
 def main():
     load_dotenv()
+    if env("UDP_TEST") == "1":
+        udp_test_server(int(env("PORT", "8080")))
+        return 0
     missing = [k for k in REQUIRED if not env(k)]
     if missing:
         print(f"missing required env: {', '.join(missing)}", file=sys.stderr)
@@ -134,7 +187,24 @@ def main():
     with open("/tmp/config.json", "w") as f:
         json.dump(config, f, indent=2)
 
-    caddyfile = f""":{port} {{
+    # Optional combined mode: when CONFIG_URL is set, also run the
+    # relay-entry app (existing residential lines) in this container and
+    # route its /ws-* paths to it. Lets one free-tier service carry both
+    # the Route64 node and the relay lines without touching their paths.
+    relay_port = int(env("RELAY_PORT", "3000"))
+    combined = bool(env("CONFIG_URL"))
+    if combined:
+        caddyfile = f""":{port} {{
+    handle {ws_path} {{
+        reverse_proxy 127.0.0.1:{inner_port}
+    }}
+    handle {{
+        reverse_proxy 127.0.0.1:{relay_port}
+    }}
+}}
+"""
+    else:
+        caddyfile = f""":{port} {{
     handle {ws_path} {{
         reverse_proxy 127.0.0.1:{inner_port}
     }}
@@ -162,6 +232,12 @@ def main():
         subprocess.Popen(["caddy", "run", "--config", "/tmp/Caddyfile",
                           "--adapter", "caddyfile"]),
     ]
+    if combined:
+        relay_env = dict(os.environ, PORT=str(relay_port))
+        procs.append(subprocess.Popen(
+            ["node", "/app/relay-entry/index.js"], env=relay_env))
+        print(f"route64-node: combined relay-entry on {relay_port}",
+              flush=True)
 
     def stop(signum, _frame):
         for p in procs:
